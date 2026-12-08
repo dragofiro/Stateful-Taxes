@@ -58,13 +58,13 @@ export const DependantInfoField: React.FC = () => {
   const edit = (dep: Dependent) => {
     const { id, ...rest } = dep;
     setDraft(rest);
-    setEditingId(id);
+    setEditingId(id ?? null);
     setErrors({});
     setOpen(true);
   };
 
-  const remove = (id: string) => {
-    dispatch({ type: 'UPDATE_DEPENDENTS', payload: dependents.filter((d) => d.id !== id) });
+  const remove = (dependent: Dependent) => {
+    dispatch({ type: 'UPDATE_DEPENDENTS', payload: dependents.filter((d) => d !== dependent) });
   };
 
   const cancel = () => {
@@ -93,7 +93,7 @@ export const DependantInfoField: React.FC = () => {
               <button type="button" className="tf-btn tf-btn--quiet" onClick={() => edit(dep)}>
                 Edit
               </button>
-              <button type="button" className="tf-btn tf-btn--quiet tf-btn--danger" onClick={() => remove(dep.id)}>
+              <button type="button" className="tf-btn tf-btn--quiet tf-btn--danger" onClick={() => remove(dep)}>
                 Remove
               </button>
             </li>

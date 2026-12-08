@@ -6,10 +6,17 @@ interface FormWrapperProps {
   /** Small line above the title, for example "Step 2 of 9 · IT-201". */
   eyebrow?: string;
   lede?: ReactNode;
+  onGeneratePdf?: () => void | Promise<void>;
   children: ReactNode;
 }
 
-export const FormWrapper: React.FC<FormWrapperProps> = ({ title, eyebrow, lede, children }) => {
+export const FormWrapper: React.FC<FormWrapperProps> = ({
+  title,
+  eyebrow,
+  lede,
+  onGeneratePdf,
+  children,
+}) => {
   return (
     <article>
       <header>
@@ -18,6 +25,11 @@ export const FormWrapper: React.FC<FormWrapperProps> = ({ title, eyebrow, lede, 
           {title}
         </h1>
         {lede && <p className="tf-lede">{lede}</p>}
+        {onGeneratePdf && (
+          <button type="button" className="tf-btn tf-btn--ghost" onClick={onGeneratePdf}>
+            Export PDF
+          </button>
+        )}
       </header>
       <div className="tf-step-body">{children}</div>
     </article>

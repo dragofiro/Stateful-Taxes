@@ -1,7 +1,5 @@
-// New York filing workflow: the beginning stage (residency, filer, household) and the middle stage
-// (income, New York adjustments, deductions, credits, payments), with a running estimate beside each step.
-// The final stage (review, sign and print the PDF) comes later.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// New York filing workflow entry point.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import '@fontsource-variable/newsreader/opsz.css';
 import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
@@ -11,203 +9,192 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '../../bases/forms.css';
 import { useTaxContext } from '../../../../context/tax_context.tsx';
 import { FormWrapper } from '../../bases/form_wrapper.tsx';
-import { FormSection } from '../../bases/form_section.tsx';
-import { CurrencyField } from '../../bases/currency_field.tsx';
-import { SelectField } from '../../bases/select_field.tsx';
-
-import { PrimaryInfoField } from '../../fields/primary_info.tsx';
-import { SpouseInfoField } from '../../fields/spouse_info.tsx';
-import { HomeAddressField } from '../../fields/home_address.tsx';
-import { MailingAddressField } from '../../fields/mailing_address.tsx';
-import { DependantInfoField } from '../../fields/dependant_info.tsx';
-import { EmployerWitholdingField } from '../../fields/employer_witholding.tsx';
-import { BankAccountInfoField } from '../../fields/bank_account_info.tsx';
-
-import { compileAndDownloadPdf } from '../../../../services/pdf_compiler.ts';
+import { compileAndDownloadPdf, downloadDraftJson } from '../../../../services/pdf_compiler.ts';
 import { NY_PDF_SCHEMA } from './ny_schema.ts';
+import { NY_STEPS, validateStep, type FieldErrors, type StepId } from './ny_steps.ts';
+import { estimateNyReturn } from './ny_calculator.ts';
+import { buildNyPdfFormData } from './ny_pdf_data.ts';
+import { StepList, type StepState } from './step_list.tsx';
+import { EstimateRail } from './estimate_rail.tsx';
+import { ResidencyStep } from './steps/residency_step.tsx';
+import { FilerStep } from './steps/filer_step.tsx';
+import { HouseholdStep } from './steps/household_step.tsx';
+import { IncomeStep } from './steps/income_step.tsx';
+import { AdjustmentsStep } from './steps/adjustments_step.tsx';
+import { DeductionsStep } from './steps/deductions_step.tsx';
+import { CreditsStep } from './steps/credits_step.tsx';
+import { PaymentsStep } from './steps/payments_step.tsx';
+import { CheckpointStep } from './steps/checkpoint_step.tsx';
 
-export const NYStateForm: React.FC = () => {
-  const { state, updatePersonalInfo, updateFilingStatus, updateIncome, updatePayments } = useTaxContext();
+export interface NYStateFormProps {
+  onBack?: () => void;
+}
+
+function createInitialStepStates(): Record<StepId, StepState> {
+  return {
+    start: 'todo',
+    filer: 'todo',
+    household: 'todo',
+    income: 'todo',
+    'ny-adjustments': 'todo',
+    deductions: 'todo',
+    credits: 'todo',
+    payments: 'todo',
+    checkpoint: 'todo',
+  };
+}
+
+export const NYStateForm: React.FC<NYStateFormProps> = ({ onBack }) => {
+  const { state, goToStep, loadFullData, resetForm } = useTaxContext();
+  const [stepIndex, setStepIndex] = useState(0);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [stepStates, setStepStates] = useState<Record<StepId, StepState>>(createInitialStepStates);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    document.body.classList.add('tf-body');
+    return () => {
+      document.body.classList.remove('tf-body');
+    };
+  }, []);
+
+  const stepDef = NY_STEPS[stepIndex] ?? NY_STEPS[0]!;
+  const current: StepId = stepDef.id;
+  const nextStep = NY_STEPS[stepIndex + 1];
+  const estimate = useMemo(() => estimateNyReturn(state), [state]);
+  const pdfPayload = useMemo(() => buildNyPdfFormData(state, estimate), [state, estimate]);
+
+  const setStepStatus = (stepId: StepId, nextStatus: StepState) => {
+    setStepStates((prev) => ({ ...prev, [stepId]: nextStatus }));
+  };
+
+  const selectStep = (targetIndex: number) => {
+    const clamped = Math.max(0, Math.min(NY_STEPS.length - 1, targetIndex));
+    setStepIndex(clamped);
+    setErrors({});
+    goToStep(NY_STEPS[clamped]!.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStepSelect = (stepId: StepId) => {
+    const targetIdx = NY_STEPS.findIndex((s) => s.id === stepId);
+    if (targetIdx === -1) return;
+    const stepErrors = validateStep(current, state);
+    if (Object.keys(stepErrors).length > 0 && targetIdx > stepIndex) {
+      setErrors(stepErrors);
+      setStepStatus(current, 'issue');
+      return;
+    }
+    if (Object.keys(stepErrors).length === 0 && targetIdx > stepIndex) {
+      setStepStatus(current, 'done');
+    }
+    selectStep(targetIdx);
+  };
+
+  const handleNext = () => {
+    const stepErrors = validateStep(current, state);
+    if (Object.keys(stepErrors).length > 0) {
+      setErrors(stepErrors);
+      setStepStatus(current, 'issue');
+      return;
+    }
+    setStepStatus(current, 'done');
+    selectStep(stepIndex + 1);
+  };
+
+  const handleBack = () => {
+    selectStep(stepIndex - 1);
+  };
+
+  const handleDownloadDraft = () => {
+    downloadDraftJson(state, 'stateful-taxes-ny-draft.json');
+  };
+
+  const handleOpenDraftFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      loadFullData(JSON.parse(text));
+      setErrors({});
+      setStepStates(createInitialStepStates());
+      selectStep(0);
+    } catch {
+      alert('Could not read that draft JSON file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleReset = () => {
+    resetForm();
+    setErrors({});
+    setStepStates(createInitialStepStates());
+    selectStep(0);
+  };
 
   const handleGeneratePdf = async () => {
-    // Map tax state property names to the exact keys defined in NY_PDF_SCHEMA
-    const flatFormData = {
-      fiscalYearStart: '',
-      fiscalYearEnd: '',
-      tpFirstName: state.personalInfo.firstName,
-      tpMi: state.personalInfo.middleInitial,
-      tpLastName: state.personalInfo.lastName,
-      tpDob: state.personalInfo.dateOfBirth,
-      tpSsn: state.personalInfo.ssn,
-      tpDateDeath: state.personalInfo.spouseDateOfDeath,
-      
-      spouseFirstName: state.personalInfo.spouseFirstName,
-      spouseMi: state.personalInfo.spouseMiddleInitial,
-      spouseLastName: state.personalInfo.spouseLastName,
-      spouseDob: state.personalInfo.spouseDateOfBirth,
-      spouseSsn: state.personalInfo.spouseSsn,
-      spouseDateDeath: state.personalInfo.spouseDateOfDeath,
-
-      tpHomeAddress: state.personalInfo.mailingAddress,
-      tpHomeApt: state.personalInfo.apartmentNumber,
-      tpHomeCity: state.personalInfo.city,
-      tpHomeZip: state.personalInfo.zipCode,
-
-      tpMailAddress: state.personalInfo.mailingAddress,
-      tpMailApt: state.personalInfo.apartmentNumber,
-      tpMailCity: state.personalInfo.city,
-      tpMailState: state.personalInfo.state,
-      tpMailZip: state.personalInfo.zipCode,
-      tpMailCountry: state.personalInfo.country,
-      
-      nysCountyResidence: state.personalInfo.countyOfResidence,
-      sdName: state.personalInfo.schoolDistrictName,
-      sdCode: state.personalInfo.schoolDistrictCode,
-      
-      filingStatus: state.filingStatus,
-      itemized: state.personalInfo.itemizedDeductionsFederal === 'yes',
-      dependent: state.personalInfo.claimedAsDependent === 'yes',
-      foreignAccount: false,
-      
-      line19: state.income.federalAdjustedGrossIncome,
-      line20: state.income.nyAdditions,
-      line22: state.income.nySubtractions,
-      
-      line70: state.payments.stateTaxWithheld,
-      line71: state.payments.taxWithheld,
-      
-      line83bRouting: state.bankInfo.routingNumber,
-      line83cAccountNum: state.bankInfo.accountNumber,
-    };
-
     try {
       await compileAndDownloadPdf({
         stateCode: 'NY',
         stateFolder: 'new_york',
         pdfFilename: 'it201.pdf',
-        formData: flatFormData,
+        formData: pdfPayload,
         schema: NY_PDF_SCHEMA,
       });
-    } catch (error) {
+    } catch {
       alert('Failed to generate New York IT-201 PDF template locally.');
     }
   };
 
   const stepProps = { errors, estimate };
-  const nextStep = NY_STEPS[index + 1];
+  const showCity = state.residency.nyc === 'full' || state.residency.nyc === 'part';
+  const showYonkers = state.residency.yonkers === 'full' || state.residency.yonkers === 'part';
 
   return (
-    <FormWrapper
-      title="New York Resident Income Tax Return"
-      formCode="IT-201"
-      stateName="New York"
-      onGeneratePdf={handleGeneratePdf}
-    >
-      <div className="space-y-6">
-        
-        {/* Step 1: Filing Status */}
-        <FormSection
-          title="Step 1: Filing Status & Residency"
-          description="Select your filing status and general tax parameters."
-        >
-          <SelectField
-            label="Filing Status"
-            value={state.filingStatus}
-            onChange={(e) => updateFilingStatus(e.target.value)}
-            options={[
-              { label: '1 - Single', value: '1' },
-              { label: '2 - Married filing joint return', value: '2' },
-              { label: '3 - Married filing separate return', value: '3' },
-              { label: '4 - Head of household (with qualifying person)', value: '4' },
-              { label: '5 - Qualifying widow(er) with dependent child', value: '5' },
-            ]}
-          />
-        </FormSection>
-
-        {/* Step 2: Personal Identification */}
-        <FormSection
-          title="Step 2: Primary Taxpayer Information"
-          description="Enter your personal identification details."
-        >
-          <PrimaryInfoField />
-          
-          {/* Conditional Spouse Block for Joint Returns */}
-          {(state.filingStatus === '2' || state.filingStatus === '3') && (
-            <SpouseInfoField />
+    <div className="tf">
+      <header className="tf-topbar">
+        <div className="tf-topbar-inner">
+          {onBack && (
+            <button type="button" className="tf-btn tf-btn--ghost tf-btn--small" onClick={onBack}>
+              ← All states
+            </button>
           )}
-        </FormSection>
-
-        {/* Step 3: Address Information */}
-        <FormSection
-          title="Step 3: Addresses"
-          description="Provide your permanent home address and mailing address."
-        >
-          <HomeAddressField />
-          <MailingAddressField />
-        </FormSection>
-
-        {/* Step 4: Dependents */}
-        <FormSection
-          title="Step 4: Dependents"
-          description="List any qualifying dependents to claim exemptions."
-        >
-          <DependantInfoField />
-        </FormSection>
-
-        {/* Step 5: W-2 & Income */}
-        <FormSection
-          title="Step 5: Income & Employer Withholding"
-          description="Enter figures from your Federal return and W-2 statements."
-        >
-          <EmployerWitholdingField />
-
-          <div className="pt-4 space-y-4 border-t border-slate-800">
-            <CurrencyField
-              label="Federal Adjusted Gross Income (AGI)"
-              value={state.income.federalAdjustedGrossIncome}
-              onChange={(e) =>
-                updateIncome({ federalAdjustedGrossIncome: parseFloat(e.target.value) || 0 })
-              }
+          <span className="tf-wordmark">Stateful Taxes</span>
+          <span className="tf-topbar-meta">NEW YORK · 2025 · {estimate.form}</span>
+          <span className="tf-topbar-spacer" />
+          <span className="tf-saved">Saved in this browser</span>
+          <label className="tf-btn tf-btn--quiet tf-btn--small tf-file-btn">
+            Open draft
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleOpenDraftFile}
             />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <CurrencyField
-                label="New York Additions"
-                value={state.income.nyAdditions}
-                onChange={(e) => updateIncome({ nyAdditions: parseFloat(e.target.value) || 0 })}
-              />
-              <CurrencyField
-                label="New York Subtractions"
-                value={state.income.nySubtractions}
-                onChange={(e) => updateIncome({ nySubtractions: parseFloat(e.target.value) || 0 })}
-              />
-            </div>
-          </div>
-        </FormSection>
+          </label>
+          <button type="button" className="tf-btn tf-btn--quiet tf-btn--small" onClick={handleDownloadDraft}>
+            Download draft
+          </button>
+          <button
+            type="button"
+            className="tf-btn tf-btn--quiet tf-btn--small tf-btn--danger"
+            onClick={handleReset}
+          >
+            Start over
+          </button>
+        </div>
+      </header>
 
-        {/* Step 6: Direct Deposit & Banking */}
-        <FormSection
-          title="Step 6: Direct Deposit & Payments"
-          description="Provide bank account details for refund direct deposit or balance payment."
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-            <CurrencyField
-              label="New York State Tax Withheld"
-              value={state.payments.stateTaxWithheld}
-              onChange={(e) =>
-                updatePayments({ stateTaxWithheld: parseFloat(e.target.value) || 0 })
-              }
-            />
-            <CurrencyField
-              label="New York City Tax Withheld"
-              value={state.payments.taxWithheld}
-              onChange={(e) =>
-                updatePayments({ taxWithheld: parseFloat(e.target.value) || 0 })
-              }
-            />
-          </div>
-          <BankAccountInfoField />
-        </FormSection>
+      <div className="tf-layout">
+        <StepList current={current} states={stepStates} onSelect={handleStepSelect} />
 
+        <main className="tf-main">
+          <FormWrapper
+            title={stepDef.title}
+            eyebrow={`Step ${stepIndex + 1} of ${NY_STEPS.length} · ${estimate.form}`}
+            {...(current === 'checkpoint' ? { onGeneratePdf: handleGeneratePdf } : {})}
+          >
             {current === 'start' && <ResidencyStep {...stepProps} />}
             {current === 'filer' && <FilerStep {...stepProps} />}
             {current === 'household' && <HouseholdStep {...stepProps} />}
@@ -216,12 +203,18 @@ export const NYStateForm: React.FC = () => {
             {current === 'deductions' && <DeductionsStep {...stepProps} />}
             {current === 'credits' && <CreditsStep {...stepProps} />}
             {current === 'payments' && <PaymentsStep {...stepProps} />}
-            {current === 'checkpoint' && <CheckpointStep {...stepProps} onEdit={go} onSaveJson={saveJson} />}
+            {current === 'checkpoint' && (
+              <CheckpointStep
+                {...stepProps}
+                onEdit={(stepId: StepId) => handleStepSelect(stepId)}
+                onSaveJson={handleDownloadDraft}
+              />
+            )}
           </FormWrapper>
 
           <nav className="tf-step-nav" aria-label="Step navigation">
-            {index > 0 ? (
-              <button type="button" className="tf-btn tf-btn--ghost" onClick={back}>
+            {stepIndex > 0 ? (
+              <button type="button" className="tf-btn tf-btn--ghost" onClick={handleBack}>
                 ← Back
               </button>
             ) : (
@@ -230,23 +223,19 @@ export const NYStateForm: React.FC = () => {
             {nextStep ? (
               <div className="tf-step-nav-next">
                 <span className="tf-step-nav-label">Next: {nextStep.navLabel}</span>
-                <button type="button" className="tf-btn" onClick={next}>
+                <button type="button" className="tf-btn" onClick={handleNext}>
                   Continue →
                 </button>
               </div>
             ) : (
-              <button type="button" className="tf-btn" disabled title="Review and printing come in the next stage.">
-                Review and print (coming soon)
+              <button type="button" className="tf-btn" onClick={handleGeneratePdf}>
+                Export official PDF
               </button>
             )}
           </nav>
         </main>
 
-        <EstimateRail
-          estimate={estimate}
-          showCity={state.residency.nyc === 'full'}
-          showYonkers={state.residency.yonkers === 'full'}
-        />
+        <EstimateRail estimate={estimate} showCity={showCity} showYonkers={showYonkers} />
       </div>
 
       <footer className="tf-footer">

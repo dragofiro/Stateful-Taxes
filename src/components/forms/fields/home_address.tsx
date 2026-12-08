@@ -5,7 +5,7 @@ The Home Address field asks the user for their permanent home address, if it dif
 - City, State (Abbreviation), ZIP Code
 */
 import React from 'react';
-import { useTaxContext } from '../../../context/tax_context.tsx';
+import { bindField, useTaxContext } from '../../../context/tax_context.tsx';
 import { InputField } from '../bases/input_field.tsx';
 import { CheckboxField } from '../bases/checkbox_field.tsx';
 import type { FieldErrors } from './field_errors.ts';
@@ -27,35 +27,35 @@ export const HomeAddressField: React.FC<{ errors?: FieldErrors }> = ({ errors = 
             <InputField
               label="Permanent home address"
               hint="Do not use a PO box."
-              value={info.homeAddress}
+              value={info.homeAddress ?? ''}
               error={errors['personalInfo.homeAddress']}
-              onChange={(e) => updatePersonalInfo({ homeAddress: e.target.value })}
+              onChange={bindField(updatePersonalInfo, 'homeAddress')}
             />
             <InputField
               label="Apt."
               optional
-              value={info.homeApartment}
-              onChange={(e) => updatePersonalInfo({ homeApartment: e.target.value })}
+              value={info.homeApartment ?? ''}
+              onChange={bindField(updatePersonalInfo, 'homeApartment')}
             />
           </div>
           <div className="tf-grid" style={{ gridTemplateColumns: 'minmax(0, 3fr) 88px minmax(0, 1.4fr)' }}>
             <InputField
               label="City, village or post office"
-              value={info.homeCity}
+              value={info.homeCity ?? ''}
               error={errors['personalInfo.homeCity']}
-              onChange={(e) => updatePersonalInfo({ homeCity: e.target.value })}
+              onChange={bindField(updatePersonalInfo, 'homeCity')}
             />
             <InputField
               label="State"
               maxLength={2}
-              value={info.homeState}
-              onChange={(e) => updatePersonalInfo({ homeState: e.target.value.toUpperCase() })}
+              value={info.homeState ?? ''}
+              onChange={bindField(updatePersonalInfo, 'homeState', (v) => v.toUpperCase())}
             />
             <InputField
               label="ZIP code"
               inputMode="numeric"
-              value={info.homeZip}
-              onChange={(e) => updatePersonalInfo({ homeZip: e.target.value })}
+              value={info.homeZip ?? ''}
+              onChange={bindField(updatePersonalInfo, 'homeZip')}
             />
           </div>
         </>
