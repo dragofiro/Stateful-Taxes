@@ -7,7 +7,7 @@ The Employer Withholding Information field asks the user for each W-2:
 */
 import React, { useState } from 'react';
 import { useTaxContext } from '../../../context/tax_context.tsx';
-import type { EmployerWithholding, W2Locality } from '../../../context/tax_reducer.ts';
+import type { EmployerWithholding } from '../../../context/tax_reducer.ts';
 import { InputField } from '../bases/input_field.tsx';
 import { CurrencyField } from '../bases/currency_field.tsx';
 import { SelectField } from '../bases/select_field.tsx';
@@ -35,12 +35,13 @@ export const EmployerWitholdingField: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
 
-  const set = (patch: Partial<EmployerWithholding>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = (patch: Partial<Omit<EmployerWithholding, 'id'>>) =>
+    setDraft((d) => ({ ...d, ...patch }));
 
   const save = () => {
     const next: FieldErrors = {};
-    if (!draft.employerName.trim()) next.employerName = 'Enter the employer name from box c.';
-    if (!/^\d{2}-\d{7}$/.test(draft.ein)) next.ein = 'Use the format 12-3456789 (box b).';
+    if (!draft.employerName?.trim()) next.employerName = 'Enter the employer name from box c.';
+    if (!/^\d{2}-\d{7}$/.test(draft.ein ?? '')) next.ein = 'Use the format 12-3456789 (box b).';
     if (draft.localWithheld > 0 && !draft.locality) next.locality = 'Choose the locality from box 20.';
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -57,7 +58,7 @@ export const EmployerWitholdingField: React.FC = () => {
   const edit = (w2: EmployerWithholding) => {
     const { id, ...rest } = w2;
     setDraft(rest);
-    setEditingId(id);
+    setEditingId(id ?? null);
     setErrors({});
     setOpen(true);
   };
@@ -133,7 +134,7 @@ export const EmployerWitholdingField: React.FC = () => {
               value={draft.locality}
               error={errors.locality}
               placeholder="None"
-              onChange={(e) => set({ locality: e.target.value as W2Locality })}
+              onChange={(e) => set({ locality: e.target.value as NonNullable<EmployerWithholding['locality']> })}
               options={[
                 { label: 'New York City', value: 'NYC' },
                 { label: 'Yonkers', value: 'Yonkers' },

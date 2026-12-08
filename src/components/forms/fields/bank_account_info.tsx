@@ -7,14 +7,13 @@ Bank Account Information asks the user for:
 */
 import React from 'react';
 import { useTaxContext } from '../../../context/tax_context.tsx';
-import type { BankInfo } from '../../../context/tax_reducer.ts';
 import { InputField } from '../bases/input_field.tsx';
 import { SelectField } from '../bases/select_field.tsx';
 
 export const BankAccountInfoField: React.FC = () => {
   const { state, dispatch } = useTaxContext();
   const bankInfo = state.bankInfo;
-  const updateBank = (payload: Partial<BankInfo>) => dispatch({ type: 'UPDATE_BANK_INFO', payload });
+  const updateBank = (payload: Partial<typeof bankInfo>) => dispatch({ type: 'UPDATE_BANK_INFO', payload });
   const mismatch =
     bankInfo.confirmAccountNumber && bankInfo.accountNumber !== bankInfo.confirmAccountNumber
       ? 'Account numbers do not match.'
@@ -55,7 +54,6 @@ export const BankAccountInfoField: React.FC = () => {
           value={bankInfo.confirmAccountNumber}
           error={mismatch}
           onChange={(e) => updateBank({ confirmAccountNumber: e.target.value })}
-          {...(confirmError ? { error: confirmError } : {})}
         />
       </div>
     </div>

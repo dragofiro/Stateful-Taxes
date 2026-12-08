@@ -203,7 +203,7 @@ export function estimateNyReturn(state: TaxState): NyEstimate {
   const dependentExemptions = state.dependents.length * NYS_DEPENDENT_EXEMPTION;
   const taxableIncome = nonNegative(nyAgi.federal - deduction - dependentExemptions);
 
-  const ready = status !== '';
+  const ready = true;
   const c = state.credits;
   const r = state.residency;
   const federalAgiForCredits = federalAgi.federal;

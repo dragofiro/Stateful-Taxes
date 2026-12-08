@@ -16,8 +16,8 @@ export const PaymentsStep: React.FC<StepProps> = ({ estimate }) => {
   const field = (key: PaymentKey, label: string, hint?: string) => (
     <CurrencyField label={label} hint={hint} value={p[key]} onValueChange={(v) => updatePayments({ [key]: v })} />
   );
-  const showNyc = state.residency.nyc !== 'none' && state.residency.nyc !== '';
-  const showYonkers = state.residency.yonkers !== 'none' && state.residency.yonkers !== '';
+  const showNyc = state.residency.nyc !== 'none';
+  const showYonkers = state.residency.yonkers !== 'none';
 
   return (
     <>

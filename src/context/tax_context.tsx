@@ -3,15 +3,14 @@
 import React, { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 import {
   taxReducer,
-  createInitialTaxState,
   normalizeTaxState,
-  type AdditionKey,
-  type AmountPair,
-  type FilingStatus,
-  type IncomeLineKey,
-  type SubtractionKey,
   type TaxState,
   type TaxAction,
+  type FilingStatus,
+  type IncomeLineKey,
+  type AmountPair,
+  type AdditionKey,
+  type SubtractionKey,
 } from './tax_reducer.ts';
 
 const STORAGE_KEY = 'stateful_taxes_draft';
@@ -29,6 +28,7 @@ interface TaxContextType {
   updateDeductions: (payload: Partial<TaxState['deductions']>) => void;
   updateCredits: (payload: Partial<TaxState['credits']>) => void;
   updatePayments: (payload: Partial<TaxState['payments']>) => void;
+  updateBankInfo: (payload: Partial<TaxState['bankInfo']>) => void;
   goToStep: (step: string) => void;
   loadFullData: (data: unknown) => void;
   resetForm: () => void;
@@ -36,7 +36,7 @@ interface TaxContextType {
 
 const TaxContext = createContext<TaxContextType | undefined>(undefined);
 
-/** Reads the saved draft before the first render, so a reload never shows an empty form first. */
+/** Reads and normalizes the saved draft before the first render. */
 function loadSavedDraft(): TaxState {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -44,7 +44,7 @@ function loadSavedDraft(): TaxState {
   } catch (e) {
     console.error('Failed to load local tax draft', e);
   }
-  return createInitialTaxState();
+  return normalizeTaxState(null);
 }
 
 export const TaxProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -60,18 +60,28 @@ export const TaxProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const helpers = useMemo(
     () => ({
-      updatePersonalInfo: (payload: Partial<TaxState['personalInfo']>) => dispatch({ type: 'UPDATE_PERSONAL_INFO', payload }),
-      updateFilingStatus: (payload: FilingStatus) => dispatch({ type: 'UPDATE_FILING_STATUS', payload }),
-      updateResidency: (payload: Partial<TaxState['residency']>) => dispatch({ type: 'UPDATE_RESIDENCY', payload }),
+      updatePersonalInfo: (payload: Partial<TaxState['personalInfo']>) =>
+        dispatch({ type: 'UPDATE_PERSONAL_INFO', payload }),
+      updateFilingStatus: (payload: FilingStatus) =>
+        dispatch({ type: 'UPDATE_FILING_STATUS', payload }),
+      updateResidency: (payload: Partial<TaxState['residency']>) =>
+        dispatch({ type: 'UPDATE_RESIDENCY', payload }),
       updateIncomeLine: (key: IncomeLineKey, payload: Partial<AmountPair>) =>
         dispatch({ type: 'UPDATE_INCOME_LINE', key, payload }),
-      updateAdjustments: (payload: Partial<AmountPair>) => dispatch({ type: 'UPDATE_ADJUSTMENTS', payload }),
-      updateAddition: (key: AdditionKey, payload: Partial<AmountPair>) => dispatch({ type: 'UPDATE_ADDITION', key, payload }),
+      updateAdjustments: (payload: Partial<AmountPair>) =>
+        dispatch({ type: 'UPDATE_ADJUSTMENTS', payload }),
+      updateAddition: (key: AdditionKey, payload: Partial<AmountPair>) =>
+        dispatch({ type: 'UPDATE_ADDITION', key, payload }),
       updateSubtraction: (key: SubtractionKey, payload: Partial<AmountPair>) =>
         dispatch({ type: 'UPDATE_SUBTRACTION', key, payload }),
-      updateDeductions: (payload: Partial<TaxState['deductions']>) => dispatch({ type: 'UPDATE_DEDUCTIONS', payload }),
-      updateCredits: (payload: Partial<TaxState['credits']>) => dispatch({ type: 'UPDATE_CREDITS', payload }),
-      updatePayments: (payload: Partial<TaxState['payments']>) => dispatch({ type: 'UPDATE_PAYMENTS', payload }),
+      updateDeductions: (payload: Partial<TaxState['deductions']>) =>
+        dispatch({ type: 'UPDATE_DEDUCTIONS', payload }),
+      updateCredits: (payload: Partial<TaxState['credits']>) =>
+        dispatch({ type: 'UPDATE_CREDITS', payload }),
+      updatePayments: (payload: Partial<TaxState['payments']>) =>
+        dispatch({ type: 'UPDATE_PAYMENTS', payload }),
+      updateBankInfo: (payload: Partial<TaxState['bankInfo']>) =>
+        dispatch({ type: 'UPDATE_BANK_INFO', payload }),
       goToStep: (payload: string) => dispatch({ type: 'GO_TO_STEP', payload }),
       loadFullData: (payload: unknown) => dispatch({ type: 'LOAD_FULL_DATA', payload }),
       resetForm: () => dispatch({ type: 'RESET_FORM' }),
@@ -91,3 +101,24 @@ export const useTaxContext = (): TaxContextType => {
   }
   return context;
 };
+
+/** Centralizes string/transform updates for any section updater. */
+export function bindField<T>(
+  update: (patch: Partial<T>) => void,
+  key: keyof T,
+  transform?: (val: string) => T[keyof T],
+) {
+  return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const raw = e.target.value;
+    const nextValue = (transform ? transform(raw) : raw) as T[keyof T];
+    update({ [key]: nextValue } as Partial<T>);
+  };
+}
+
+/** Centralizes numeric currency/amount updates for any section updater. */
+export function bindNumberField<T>(update: (patch: Partial<T>) => void, key: keyof T) {
+  return (e: React.ChangeEvent<HTMLInputElement>) => {
+    const parsed = parseFloat(e.target.value);
+    update({ [key]: Number.isFinite(parsed) ? parsed : 0 } as Partial<T>);
+  };
+}

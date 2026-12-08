@@ -357,6 +357,22 @@ function logReport(tag: string, report: FillReport) {
   }
 }
 
+/** Triggers a local JSON download of the current draft state. */
+export function downloadDraftJson(data: unknown, filename = 'stateful-taxes-draft.json') {
+  const json = JSON.stringify(data, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const downloadUrl = URL.createObjectURL(blob);
+
+  const anchor = document.createElement('a');
+  anchor.href = downloadUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+
+  setTimeout(() => URL.revokeObjectURL(downloadUrl), 10_000);
+}
+
 /**
  * Reads local fillable PDF templates, populates AcroForm fields
  * using the provided state schema, and triggers a local file download.
